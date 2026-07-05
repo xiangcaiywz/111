@@ -58,7 +58,7 @@ def init_system_database():
 
 # 将数据与权限加载到 Session 缓存中
 if 'df_data' not in st.session_state or 'df_users' not in st.session_state:
-    df_data, df_users = init_system_database()
+    df_data, df_users = init_system_database()  # 🌟这里已经完全修正为最新函数名
     st.session_state.df_data = df_data
     st.session_state.df_users = df_users
 
@@ -89,7 +89,6 @@ def login_page():
             submitted = st.form_submit_button("安全登录")
             
             if submitted:
-                # 从动态的 Excel 用户表中检索账号密码
                 users_df = st.session_state.df_users
                 user_record = users_df[users_df["工号"].astype(str) == username]
                 
@@ -113,18 +112,14 @@ def main_page():
     df_data = st.session_state.df_data
     df_users = st.session_state.df_users
     
-    # ------------------------------------------
-    # 3A. 侧边栏：多功能导航面板（包含管理员专属权限管理）
-    # ------------------------------------------
+    # 3A. 侧边栏导航
     with st.sidebar:
         st.markdown(f"### 👤 欢迎您，{user['username']}")
         st.markdown(f"**部门：** {user['dept']}")
         st.markdown(f"**权限：** {'系统管理员' if user['role']=='admin' else '部门填报员' if user['role']=='user' else '公司领导'}")
         st.markdown("---")
         
-        # 核心功能菜单导航
         menu_options = ["📊 预算执行大屏", "🛠️ 业务明细动态维护"]
-        # 如果是管理员登录，强行追加“用户权限管理”菜单
         if user["role"] == "admin":
             menu_options.append("🔑 账户与权限管理后台")
             
@@ -136,18 +131,14 @@ def main_page():
             st.session_state.user_info = None
             st.rerun()
 
-    # ------------------------------------------
     # 3B. 菜单一：预算执行大屏
-    # ------------------------------------------
     if page_choice == "📊 预算执行大屏":
         st.markdown(f"## 📊 {user['dept']} 预算执行进度总览")
         
-        # 数据流权限隔离
         if user["role"] == "user":
             filtered_df = df_data[df_data["责任部门"] == user["dept"]]
             current_view_name = user["dept"]
         else:
-            # 管理员或领导可以切换查看任意部门
             depts_list = ["全公司总体"] + list(df_data["责任部门"].unique())
             selected_dept = st.selectbox("切换查看的专业部门：", depts_list)
             if selected_dept == "全公司总体":
@@ -157,20 +148,17 @@ def main_page():
                 filtered_df = df_data[df_data["责任部门"] == selected_dept]
                 current_view_name = selected_dept
 
-        # 计算宏观数据
         total_projects = len(filtered_df)
         total_budget = filtered_df["预算金额"].sum()
         total_executed = filtered_df["截至6月底入账金额"].sum()
         exec_rate = (total_executed / total_budget * 100).round(1) if total_budget > 0 else 0.0
         
-        # 指标看板行
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("项目总数量", f"{total_projects} 个")
         m2.metric("总预算金额", f"{total_budget:,.2f} 万元")
         m3.metric("已执行入账金额", f"{total_executed:,.2f} 万元")
         m4.metric("总体执行率", f"{exec_rate}%", delta=f"剩余未执行 {(total_budget-total_executed):,.1f}万元")
         
-        # 图表展示
         st.markdown("#### 📈 数据趋势穿透")
         c1, c2 = st.columns(2)
         with c1:
@@ -181,14 +169,11 @@ def main_page():
             fig_pie = px.pie(names=["已签合同", "未签合同"], values=[contract_signed, total_projects - contract_signed], title="合同签订状态分布", hole=0.4)
             st.plotly_chart(fig_pie, use_container_width=True)
 
-    # ------------------------------------------
-    # 3C. 菜单二：业务明细动态维护（穿透填报区）
-    # ------------------------------------------
+    # 3C. 菜单二：业务明细动态维护
     elif page_choice == "🛠️ 业务明细动态维护":
         st.markdown("## 🛠️ 业务明细数据填报与穿透维护")
         
         if user["role"] == "user":
-            # 普通部门用户只能看到并编辑本部门数据
             filtered_df = df_data[df_data["责任部门"] == user["dept"]]
             disabled_cols = [c for c in df_data.columns if c not in ["招标_是否完成", "招标_完成时间", "招标_未完成原因", "下游招采_是否完成", "项目备注"]]
             
@@ -196,7 +181,6 @@ def main_page():
             edited_df = st.data_editor(filtered_df, disabled=disabled_cols, use_container_width=True, key="user_editor_grid")
             
             if st.button("🚀 提交并更新本部门数据", type="primary"):
-                # 将编辑结果同步合并回总表
                 for idx, row in edited_df.iterrows():
                     p_id = row["序号"]
                     df_data.loc[df_data["序号"] == p_id, ["招标_是否完成", "招标_完成时间", "招标_未完成原因", "下游招采_是否完成", "项目备注"]] = \
@@ -219,14 +203,10 @@ def main_page():
                 st.success("📁 全局底层财务明细数据已完成强制重写！")
                 st.rerun()
 
-    # ------------------------------------------
     # 3D. 菜单三：管理员专属——用户权限管理后台
-    # ------------------------------------------
     elif page_choice == "🔑 账户与权限管理后台" and user["role"] == "admin":
         st.markdown("## 🔑 账户与权限配置后台（管理员专属）")
-        st.write("您可以在这里动态增加、修改或删除 30 多个专业部门的用户，**修改后即时生效，完全无需修改底层代码**。")
         
-        # 划分为“快速添加”和“在线表格批量编辑”两个功能区
         tab1, tab2 = st.tabs(["➕ 快速添加新账号", "📝 在线编辑/删除已有账号"])
         
         with tab1:
@@ -244,24 +224,20 @@ def main_page():
                     elif new_id in df_users["工号"].astype(str).values:
                         st.error(f"❌ 工号 【{new_id}】 已存在，请勿重复添加。")
                     else:
-                        # 解析角色简写
                         role_short = new_role.split(" ")[0]
-                        # 插入新行
                         new_row = pd.DataFrame({"工号": [new_id], "密码": [new_pwd], "所属部门": [new_dept], "角色类型": [role_short]})
                         st.session_state.df_users = pd.concat([df_users, new_row], ignore_index=True)
                         save_to_excel()
-                        st.success(f"🎉 账号【{new_id}】已成功开设，所属部门为【{new_dept}】，已实时写入 Excel 数据库！")
+                        st.success(f"🎉 账号【{new_id}】已成功开设！")
                         st.rerun()
                         
         with tab2:
-            st.markdown("#### 全量账户矩阵（支持双击修改密码或部门，可选择整行按 Delete 键删除）")
-            # 利用 data_editor 让管理员直接像操作 Excel 一样批量修改账号密码
+            st.markdown("#### 全量账户矩阵")
             edited_users = st.data_editor(df_users, num_rows="dynamic", use_container_width=True, key="users_grid_editor")
-            
             if st.button("💾 保存账号表格更改", type="primary"):
                 st.session_state.df_users = edited_users
                 save_to_excel()
-                st.success("📁 账号权限配置表更新成功！新老员工可立即使用新账密登录。")
+                st.success("📁 账号权限配置表更新成功！")
                 st.rerun()
 
 # ==========================================
